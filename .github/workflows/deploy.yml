@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  security-events: write
 
 jobs:
   ci:
@@ -42,15 +41,15 @@ jobs:
           npm run build
           npm run typecheck
 
-  sast-codeql:
-    name: SAST (CodeQL JS/TS)
+  sast-semgrep:
+    name: SAST (Semgrep)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: github/codeql-action/init@v3
-        with:
-          languages: javascript-typescript
-      - uses: github/codeql-action/analyze@v3
+      - name: Run Semgrep SAST
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/src" -w /src semgrep/semgrep \
+            semgrep scan --config=p/typescript --config=p/javascript --config=p/owasp-top-ten --error --metrics=off .
 
   trivy-fs-scan:
     name: Trivy (Vulns, Secrets & IaC Misconfig)
@@ -128,7 +127,7 @@ jobs:
 
   deploy:
     name: Deploy to devops-intern
-    needs: [ci, sast-codeql, trivy-fs-scan, docker-build-and-scan]
+    needs: [ci, sast-semgrep, trivy-fs-scan, docker-build-and-scan]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
