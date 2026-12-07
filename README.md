@@ -15,7 +15,7 @@ npm run db:migrate:dev -- --name add_something
 ```
 Commit the generated folder in `prisma/migrations/`.
 
-## Server setup (Ubuntu 24)
+## Server setup (Ubuntu)
 ```bash
 # 1. Node 20 + PM2 + Nginx + Postgres
 curl -fsSL https://deb.nodesource.com/setup_26.x | sudo -E bash -
