@@ -12,6 +12,21 @@ model Task {
   title       String
   description String?
   done        Boolean  @default(false)
+  dueAt       DateTime?
+  webhookUrl  String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  jobLogs     JobLog[]
+}
+
+model JobLog {
+  id        Int      @id @default(autoincrement())
+  taskId    Int?
+  task      Task?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  type      String
+  status    String
+  detail    String?
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

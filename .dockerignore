@@ -1,0 +1,8 @@
+node_modules
+services/*/node_modules
+services/*/dist
+.next
+.git
+.env
+logs
+*.log
