@@ -59,7 +59,7 @@ export default function Home() {
 
   return (
     <main>
-      <h1>Tasks</h1>
+      <h1>Big Boss Tasks</h1>
       <form onSubmit={submit}>
         <input placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} required />
         <textarea placeholder="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} />
