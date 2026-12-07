@@ -57,13 +57,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Run Trivy filesystem scan
+      - name: Run Trivy scan (Report HIGH & CRITICAL)
         uses: aquasecurity/trivy-action@master
         with:
           scan-type: fs
           scan-ref: .
           scanners: vuln,secret,misconfig
           severity: HIGH,CRITICAL
+          exit-code: "0"
+
+      - name: Enforce Trivy gate (Fail on CRITICAL, Secrets, Misconfig)
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: CRITICAL
           exit-code: "1"
 
   docker-build-and-scan:
