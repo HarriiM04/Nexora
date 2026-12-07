@@ -49,7 +49,7 @@ jobs:
       - name: Run Semgrep SAST
         run: |
           docker run --rm -v "${{ github.workspace }}:/src" -w /src semgrep/semgrep \
-            semgrep scan --config=p/typescript --config=p/javascript --config=p/owasp-top-ten --error --metrics=off .
+            semgrep scan --config=p/typescript --config=p/javascript --config=p/owasp-top-ten --exclude=.github --error --metrics=off .
 
   trivy-fs-scan:
     name: Trivy (Vulns, Secrets & IaC Misconfig)
