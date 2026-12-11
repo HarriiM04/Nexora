@@ -1,0 +1,70 @@
+[33mcommit 5fe6c9675a3517e590219e6620c07a04d7c73530[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m
+Author: Hari <harrymakvana530@gmail.com>
+Date:   Mon Dec 7 16:41:22 2026 +0530
+
+    ci: switch SAST from CodeQL to Semgrep for private repo
+
+[33mcommit 6dc93e0ca34897d857d3f0c72cb041541069d18a[m
+Author: Hari <harrymakvana530@gmail.com>
+Date:   Mon Dec 7 16:05:01 2026 +0530
+
+    ci: report HIGH CVEs in Trivy and gate deploys on CRITICAL
+
+[33mcommit 7149f237cefdbec4f99ea0222a74a8b8a0ed7309[m
+Author: Hari <harrymakvana530@gmail.com>
+Date:   Mon Dec 7 16:02:04 2026 +0530
+
+    fix: exclude services from root tsconfig, use v5 actions and trivy master
+
+[33mcommit 7cb3e2a977c9f3b9eadc7f1e47a7c01e8817e4e9[m
+Merge: 42f53a5 449995c
+Author: Hari <harrymakvana530@gmail.com>
+Date:   Mon Dec 7 15:58:37 2026 +0530
+
+    pulled the code
+
+[33mcommit 42f53a577774f3cb6bba7fc203f9faf70ea1aea5[m
+Author: Hari <harrymakvana530@gmail.com>
+Date:   Mon Dec 7 15:56:31 2026 +0530
+
+    feat: multi-service architecture, docker, SAST & Trivy CI/CD
+
+[33mcommit 449995c67facc4777a7b920c2d68a8836738e4f0[m
+Author: HarriiM04 <143804990+HarriiM04@users.noreply.github.com>
+Date:   Mon Dec 7 12:43:18 2026 +0530
+
+    Revise server setup section in README
+    
+    Updated server setup instructions for Ubuntu to remove version specificity.
+
+[33mcommit 09c9ec7d6114295f53e5622b710600846708caf6[m
+Author: HarriiM04 <143804990+HarriiM04@users.noreply.github.com>
+Date:   Mon Dec 7 12:35:15 2026 +0530
+
+    Update server setup instructions in README
+    
+    Updated server setup instructions for Ubuntu 24 and Node.js version.
+
+[33mcommit bf2f5418e49cb4251956450c0d88a120ba5dae27[m
+Author: Hari <harrymakvana530@gmail.com>
+Date:   Mon Dec 7 12:32:05 2026 +0530
+
+    changed task name
+
+[33mcommit 07500f617fc40796024333c06a28d0e38b670a05[m
+Author: Hari <harrymakvana530@gmail.com>
+Date:   Mon Dec 7 12:24:42 2026 +0530
+
+    changed task name
+
+[33mcommit 6a7a8335d6ca98f294b0cbe45a099cbd8aeaf2c6[m
+Author: HarriiM04 <harrymakvana530@gmail.com>
+Date:   Mon Dec 7 06:37:20 2026 +0000
+
+    added CI/CD
+
+[33mcommit eff4707483ed3c3d1c7512cb1ebc55057c976834[m
+Author: HarriiM04 <harrymakvana530@gmail.com>
+Date:   Sun Dec 6 18:13:54 2026 +0530
+
+    Initial Commit

@@ -40,9 +40,15 @@ const httpUrlSchema = z
     message: "Webhook URL must use http or https",
   });
 
+const severitySchema = z.enum(["P1", "P2", "P3"]);
+const statusSchema = z.enum(["OPEN", "INVESTIGATING", "MITIGATED", "RESOLVED"]);
+
 const createTaskSchema = z.object({
-  title: z.string().trim().min(1, "Title is required").max(200),
+  title: z.string().trim().min(1, "Incident summary is required").max(200),
   description: z.string().trim().max(2000).nullish(),
+  severity: severitySchema.optional(),
+  status: statusSchema.optional(),
+  service: z.string().trim().min(1).max(40).optional(),
   dueAt: z.string().datetime().nullish(),
   webhookUrl: httpUrlSchema.nullish(),
 });
@@ -63,53 +69,62 @@ async function invalidateCache() {
   await redis.del(CACHE_KEY).catch(() => undefined);
 }
 
-async function enqueueTaskJobs(task: {
+type TaskRecord = {
   id: number;
   title: string;
+  severity: string;
+  status: string;
+  service: string;
   done: boolean;
   dueAt: Date | null;
   webhookUrl: string | null;
-}, event: "created" | "updated") {
-  if (task.dueAt && !task.done) {
-    const delayMs = Math.max(0, task.dueAt.getTime() - Date.now());
-    const log = await prisma.jobLog.create({
-      data: {
-        taskId: task.id,
-        type: "REMINDER",
-        status: "QUEUED",
-        detail: `Scheduled for ${task.dueAt.toISOString()}`,
-      },
-    });
-    await reminderQueue.add(
-      "send-reminder",
-      { taskId: task.id, title: task.title, logId: log.id },
-      { delay: delayMs }
-    );
-  }
+};
 
-  if (task.webhookUrl) {
-    const log = await prisma.jobLog.create({
-      data: {
-        taskId: task.id,
-        type: "WEBHOOK",
-        status: "QUEUED",
-        detail: `${event} -> ${task.webhookUrl}`,
-      },
-    });
-    await webhookQueue.add("send-webhook", {
+async function enqueueReminder(task: TaskRecord) {
+  if (!task.dueAt || task.done || task.status === "RESOLVED") return;
+  const delayMs = Math.max(0, task.dueAt.getTime() - Date.now());
+  const log = await prisma.jobLog.create({
+    data: {
       taskId: task.id,
-      title: task.title,
-      done: task.done,
-      event,
-      webhookUrl: task.webhookUrl,
-      logId: log.id,
-    });
-  }
+      type: "REMINDER",
+      status: "QUEUED",
+      detail: `SLA escalation at ${task.dueAt.toISOString()}`,
+    },
+  });
+  await reminderQueue.add(
+    "send-reminder",
+    { taskId: task.id, title: task.title, severity: task.severity, service: task.service, logId: log.id },
+    { delay: delayMs }
+  );
+}
+
+async function enqueueWebhook(task: TaskRecord, event: "created" | "updated" | "test") {
+  if (!task.webhookUrl) return null;
+  const log = await prisma.jobLog.create({
+    data: {
+      taskId: task.id,
+      type: "WEBHOOK",
+      status: "QUEUED",
+      detail: `${event} -> ${task.webhookUrl}`,
+    },
+  });
+  await webhookQueue.add("send-webhook", {
+    taskId: task.id,
+    title: task.title,
+    severity: task.severity,
+    status: task.status,
+    service: task.service,
+    done: task.done,
+    event,
+    webhookUrl: task.webhookUrl,
+    logId: log.id,
+  });
+  return log;
 }
 
 const app = express();
 app.use(helmet());
-app.use(cors());
+app.use(cors({ exposedHeaders: ["X-Cache"] }));
 app.use(express.json());
 
 app.use((req, res, next) => {
@@ -147,6 +162,41 @@ app.get("/metrics", async (_req, res) => {
   res.end(await client.register.metrics());
 });
 
+app.get("/telemetry", async (_req, res) => {
+  const [remCounts, hookCounts, tasks, recentJobs] = await Promise.all([
+    reminderQueue.getJobCounts("waiting", "active", "delayed", "completed", "failed"),
+    webhookQueue.getJobCounts("waiting", "active", "delayed", "completed", "failed"),
+    prisma.task.findMany({ select: { status: true, severity: true, done: true } }),
+    prisma.jobLog.findMany({ select: { status: true }, orderBy: { createdAt: "desc" }, take: 50 }),
+  ]);
+
+  const openTasks = tasks.filter((t: { status: string; severity: string; done: boolean }) => t.status !== "RESOLVED" && !t.done);
+  const p1Open = openTasks.filter((t: { severity: string }) => t.severity === "P1").length;
+  const completedJobs = recentJobs.filter((j: { status: string }) => j.status === "COMPLETED").length;
+  const finishedJobs = recentJobs.filter((j: { status: string }) => j.status === "COMPLETED" || j.status === "FAILED").length;
+
+  res.json({
+    incidents: {
+      total: tasks.length,
+      open: openTasks.length,
+      p1Open,
+      resolved: tasks.length - openTasks.length,
+    },
+    queues: {
+      reminders: remCounts,
+      webhooks: hookCounts,
+      depth:
+        (remCounts.waiting ?? 0) +
+        (remCounts.delayed ?? 0) +
+        (remCounts.active ?? 0) +
+        (hookCounts.waiting ?? 0) +
+        (hookCounts.delayed ?? 0) +
+        (hookCounts.active ?? 0),
+    },
+    deliverySuccessRate: finishedJobs > 0 ? Math.round((completedJobs / finishedJobs) * 100) : 100,
+  });
+});
+
 app.get("/tasks", async (_req, res) => {
   const cached = await redis.get(CACHE_KEY).catch(() => null);
   if (cached) {
@@ -168,17 +218,22 @@ app.post("/tasks", async (req, res) => {
     return;
   }
 
+  const status = parsed.data.status ?? "OPEN";
   const task = await prisma.task.create({
     data: {
       title: parsed.data.title,
       description: parsed.data.description ?? null,
+      severity: parsed.data.severity ?? "P2",
+      status,
+      service: parsed.data.service ?? "api",
+      done: status === "RESOLVED",
       dueAt: parsed.data.dueAt ? new Date(parsed.data.dueAt) : null,
       webhookUrl: parsed.data.webhookUrl ?? null,
     },
   });
 
   await invalidateCache();
-  await enqueueTaskJobs(task, "created");
+  await Promise.all([enqueueReminder(task), enqueueWebhook(task, "created")]);
   res.status(201).json(task);
 });
 
@@ -195,18 +250,32 @@ app.patch("/tasks/:id", async (req, res) => {
     return;
   }
 
+  const nextStatus =
+    parsed.data.status ?? (parsed.data.done === true ? "RESOLVED" : parsed.data.done === false ? "OPEN" : undefined);
+  const nextDone =
+    nextStatus !== undefined ? nextStatus === "RESOLVED" : parsed.data.done;
+
   try {
     const task = await prisma.task.update({
       where: { id },
       data: {
-        ...parsed.data,
+        ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+        ...(parsed.data.description !== undefined ? { description: parsed.data.description } : {}),
+        ...(parsed.data.severity !== undefined ? { severity: parsed.data.severity } : {}),
+        ...(parsed.data.service !== undefined ? { service: parsed.data.service } : {}),
+        ...(parsed.data.webhookUrl !== undefined ? { webhookUrl: parsed.data.webhookUrl } : {}),
+        ...(nextStatus !== undefined ? { status: nextStatus } : {}),
+        ...(nextDone !== undefined ? { done: nextDone } : {}),
         ...(parsed.data.dueAt !== undefined
           ? { dueAt: parsed.data.dueAt ? new Date(parsed.data.dueAt) : null }
           : {}),
       },
     });
     await invalidateCache();
-    await enqueueTaskJobs(task, "updated");
+    await enqueueWebhook(task, "updated");
+    if (parsed.data.dueAt) {
+      await enqueueReminder(task);
+    }
     res.json(task);
   } catch (e) {
     if (isNotFound(e)) {
@@ -215,6 +284,25 @@ app.patch("/tasks/:id", async (req, res) => {
     }
     throw e;
   }
+});
+
+app.post("/tasks/:id/test-webhook", async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  const task = await prisma.task.findUnique({ where: { id } });
+  if (!task) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  if (!task.webhookUrl) {
+    res.status(400).json({ error: "Incident has no webhook URL configured" });
+    return;
+  }
+  const log = await enqueueWebhook(task, "test");
+  res.status(202).json(log);
 });
 
 app.delete("/tasks/:id", async (req, res) => {
@@ -240,9 +328,29 @@ app.delete("/tasks/:id", async (req, res) => {
 app.get("/jobs", async (_req, res) => {
   const jobs = await prisma.jobLog.findMany({
     orderBy: { createdAt: "desc" },
-    take: 25,
+    take: 30,
   });
   res.json(jobs);
+});
+
+app.post("/jobs/:id/retry", async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  const jobLog = await prisma.jobLog.findUnique({ where: { id } });
+  if (!jobLog || !jobLog.taskId) {
+    res.status(404).json({ error: "Job or associated incident not found" });
+    return;
+  }
+  const task = await prisma.task.findUnique({ where: { id: jobLog.taskId } });
+  if (!task || !task.webhookUrl) {
+    res.status(400).json({ error: "Incident or webhook URL no longer exists" });
+    return;
+  }
+  const newLog = await enqueueWebhook(task, "test");
+  res.status(202).json(newLog);
 });
 
 app.listen(PORT, "0.0.0.0", () => {

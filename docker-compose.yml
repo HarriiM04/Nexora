@@ -61,6 +61,7 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-nexora}:${POSTGRES_PASSWORD:-nexora_dev_pass}@postgres:5432/${POSTGRES_DB:-nexora}?schema=public
       REDIS_URL: redis://redis:6379
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-nexora-dev-signing-secret}
     depends_on:
       postgres:
         condition: service_healthy

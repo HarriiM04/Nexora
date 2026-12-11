@@ -28,5 +28,10 @@ export async function proxyToApi(path: string, init?: RequestInit): Promise<Next
     return new NextResponse(null, { status: 204 });
   }
   const data = await res.json().catch(() => ({}));
-  return NextResponse.json(data, { status: res.status });
+  const nextRes = NextResponse.json(data, { status: res.status });
+  const xCache = res.headers.get("X-Cache");
+  if (xCache) {
+    nextRes.headers.set("X-Cache", xCache);
+  }
+  return nextRes;
 }

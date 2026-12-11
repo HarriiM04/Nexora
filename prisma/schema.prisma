@@ -8,25 +8,31 @@ datasource db {
 }
 
 model Task {
-  id          Int      @id @default(autoincrement())
+  id          Int       @id @default(autoincrement())
   title       String
   description String?
-  done        Boolean  @default(false)
+  done        Boolean   @default(false)
+  severity    String    @default("P2")
+  status      String    @default("OPEN")
+  service     String    @default("api")
   dueAt       DateTime?
   webhookUrl  String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
   jobLogs     JobLog[]
 }
 
 model JobLog {
-  id        Int      @id @default(autoincrement())
-  taskId    Int?
-  task      Task?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
-  type      String
-  status    String
-  detail    String?
-  attempts  Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id         Int      @id @default(autoincrement())
+  taskId     Int?
+  task       Task?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  type       String
+  status     String
+  detail     String?
+  httpStatus Int?
+  durationMs Int?
+  signature  String?
+  attempts   Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 }

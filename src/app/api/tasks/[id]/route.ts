@@ -16,7 +16,6 @@ const notFound = () => NextResponse.json({ error: "Not found" }, { status: 404 }
 const isNotFound = (e: unknown): boolean =>
   typeof e === "object" && e !== null && "code" in e && (e as { code?: unknown }).code === "P2025";
 
-// READ (one)
 export async function GET(_req: Request, { params }: Ctx) {
   const id = parseId((await params).id);
   if (!id) return notFound();
@@ -25,7 +24,6 @@ export async function GET(_req: Request, { params }: Ctx) {
   return task ? NextResponse.json(task) : notFound();
 }
 
-// UPDATE
 export async function PATCH(req: Request, { params }: Ctx) {
   const id = parseId((await params).id);
   if (!id) return notFound();
@@ -37,11 +35,21 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
+  const nextStatus =
+    parsed.data.status ?? (parsed.data.done === true ? "RESOLVED" : parsed.data.done === false ? "OPEN" : undefined);
+  const nextDone = nextStatus !== undefined ? nextStatus === "RESOLVED" : parsed.data.done;
+
   try {
     const task = await prisma.task.update({
       where: { id },
       data: {
-        ...parsed.data,
+        ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+        ...(parsed.data.description !== undefined ? { description: parsed.data.description } : {}),
+        ...(parsed.data.severity !== undefined ? { severity: parsed.data.severity } : {}),
+        ...(parsed.data.service !== undefined ? { service: parsed.data.service } : {}),
+        ...(parsed.data.webhookUrl !== undefined ? { webhookUrl: parsed.data.webhookUrl } : {}),
+        ...(nextStatus !== undefined ? { status: nextStatus } : {}),
+        ...(nextDone !== undefined ? { done: nextDone } : {}),
         ...(parsed.data.dueAt !== undefined
           ? { dueAt: parsed.data.dueAt ? new Date(parsed.data.dueAt) : null }
           : {}),
@@ -54,7 +62,6 @@ export async function PATCH(req: Request, { params }: Ctx) {
   }
 }
 
-// DELETE
 export async function DELETE(_req: Request, { params }: Ctx) {
   const id = parseId((await params).id);
   if (!id) return notFound();
